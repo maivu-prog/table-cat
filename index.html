@@ -11,8 +11,13 @@
     background:linear-gradient(180deg,#c08855 0%,#a3663c 48%,#7b4526 100%);
     font-family:'Baloo 2','Trebuchet MS','Segoe UI',system-ui,sans-serif;
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
-  #cv{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
-  #ui{position:fixed;inset:0;pointer-events:none}
+  /* Portrait only (27/11): a wide window - desktop, the portal's player - gets a centred 9:16
+     column instead of a table yawed sideways. Canvas and UI share the same box, so every
+     screen-space number the game computes (toScreen, pops, coins) stays inside that box. */
+  #cv,#ui{position:fixed;top:0;bottom:0;left:0;right:0;margin:0 auto;
+    width:min(100vw,56.25vh);width:min(100vw,calc(100dvh*9/16))}
+  #cv{height:100%;display:block;box-shadow:0 0 44px rgba(48,20,4,.5)}
+  #ui{pointer-events:none}
   #top{position:absolute;top:0;left:0;right:0;height:76px;display:flex;align-items:center;
     justify-content:space-between;padding:10px 20px 0;
     background:linear-gradient(180deg,rgba(86,42,14,.34),rgba(86,42,14,0))}
@@ -151,8 +156,11 @@
   .srow span{font-size:15px;font-weight:800;letter-spacing:.1em;color:#a06a2a}
   .srow b{font-size:27px;font-weight:800;color:#8c4a12}
   /* phone: the record becomes one strip at the top so dishes + SETS + START all fit without a
-     scroll - a START you have to scroll to find is a START you do not press. */
-  @media (max-aspect-ratio:1/1){
+     scroll - a START you have to scroll to find is a START you do not press.
+     27/11: the stage is always a portrait column now, so this is the only layout - it used to
+     hang on (max-aspect-ratio:1/1), which reads the WINDOW, and a wide desktop window put the
+     three-column layout into the narrow column. */
+  @media all{
     #arm{grid-template-columns:1fr;grid-template-rows:none;align-content:start;
       grid-template-areas:"rec" "house" "dish" "sets" "go";
       padding:10px 10px 0;gap:10px}
@@ -920,7 +928,8 @@ var holdPlane = new T.Plane(new T.Vector3(0, 1, 0), -HOLD_Y), hitv = new T.Vecto
 var pending = [], latencies = [], firstFeedback = null, inputCount = 0, readyMs = null;
 var loadT = performance.now();
 function toWorld(cx, cy){
-  ndc.x = (cx / vpW()) * 2 - 1; ndc.y = -(cy / vpH()) * 2 + 1;
+  var r = cv.getBoundingClientRect();   /* the stage is a centred column, not the window */
+  ndc.x = ((cx - r.left) / vpW()) * 2 - 1; ndc.y = -((cy - r.top) / vpH()) * 2 + 1;
   ray.setFromCamera(ndc, camera);
   if (!ray.ray.intersectPlane(holdPlane, hitv)) return null;
   return hitv;
@@ -1182,10 +1191,12 @@ function bankGold(w, n){
   goldBank += n; S.gold = (S.gold || 0) + n;
   try { localStorage.setItem("tablecat.gold", String(goldBank)); } catch (x) {}
   var from = toScreen(w.x, Math.min(w.z, Z_PLAT), 0.8), r = elGold.getBoundingClientRect();
+  var ui = document.getElementById("ui"), u = ui.getBoundingClientRect();
   var c = document.createElement("div"); c.className = "coin";
   c.style.left = from.x + "px"; c.style.top = from.y + "px";
-  document.getElementById("ui").appendChild(c);
-  var dx = r.left + 8 - from.x, dy = r.top + 6 - from.y, t0 = performance.now();
+  ui.appendChild(c);
+  /* from is in stage space, the gold pill's rect is in window space - bring it into the stage */
+  var dx = r.left - u.left + 8 - from.x, dy = r.top - u.top + 6 - from.y, t0 = performance.now();
   (function fly(now){
     var k = Math.min(1, (now - t0) / 520), e = k * k * (3 - 2 * k);
     c.style.transform = "translate(" + (dx * e) + "px," + (dy * e - Math.sin(k * Math.PI) * 60) + "px)";
@@ -1804,20 +1815,20 @@ window.__toy = {
       var i = 0;
       var go = function(){
         if (i >= pts.length) { res(true); return; }
-        var p = pts[i], s = toScreen(p.x, p.z, HOLD_Y);
+        var p = pts[i], s = toScreen(p.x, p.z, HOLD_Y), o = cv.getBoundingClientRect();
         var type = p.t || (i === 0 && down ? "pointerdown" : "pointermove");
         i++;
         cv.dispatchEvent(new PointerEvent(type, {
-          clientX: s.x, clientY: s.y, pointerType: "mouse", buttons: 1, pressure: 0.5, bubbles: true }));
+          clientX: s.x + o.left, clientY: s.y + o.top, pointerType: "mouse", buttons: 1, pressure: 0.5, bubbles: true }));
         setTimeout(go, stepMs || 16);
       };
       go();
     });
   },
   up: function(x, z){
-    var s = toScreen(x, z, HOLD_Y);
+    var s = toScreen(x, z, HOLD_Y), o = cv.getBoundingClientRect();
     cv.dispatchEvent(new PointerEvent("pointerup", {
-      clientX: s.x, clientY: s.y, pointerType: "mouse", buttons: 0, bubbles: true }));
+      clientX: s.x + o.left, clientY: s.y + o.top, pointerType: "mouse", buttons: 0, bubbles: true }));
   },
   /* bot presets: a round number also implies the loadout a player would plausibly hold by then,
      so bot runs stay comparable across rounds instead of always seeing the save-0 two dishes. */
